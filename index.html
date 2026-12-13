@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com https://*.tts.speech.microsoft.com wss://*.tts.speech.microsoft.com https://*.api.cognitive.microsoft.com; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+<title>Herr Schmidt</title>
+</head>
+<body>
+<main id="app">
+  <section id="buehne" aria-label="Avatar">
+    <canvas id="avatar" width="1280" height="720" aria-label="Herr Schmidt, KI-Avatar"></canvas>
+    <video id="idle" src="avatar/idle.mp4" muted playsinline loop preload="auto"></video>
+    <span class="ki" aria-label="Kennzeichnung: KI-Avatar">KI</span>
+    <div id="status" role="status" aria-live="polite">Bitte einrichten</div>
+  </section>
+
+  <section id="gespraech" hidden>
+    <p id="du" class="zeile"></p>
+    <p id="er" class="zeile er"></p>
+    <div class="knoepfe">
+      <button id="sprechen" class="gross" aria-label="Zum Sprechen tippen">Tippen &amp; sprechen</button>
+      <button id="stopp" class="klein" aria-label="Antwort stoppen">Stopp</button>
+    </div>
+    <form id="tippen" class="tippen" autocomplete="off">
+      <input id="eingabe" type="text" placeholder="oder hier tippen …" enterkeyhint="send" aria-label="Frage eintippen">
+      <button type="submit" aria-label="Frage senden">➤</button>
+    </form>
+    <button id="zurEinrichtung" class="link">Einstellungen</button>
+  </section>
+
+  <section id="einrichtung">
+    <h1>Herr Schmidt <small>privat</small></h1>
+    <p class="hinweis">Alles läuft hier im Browser: Die KI rechnet auf diesem iPhone. Die Stimme kommt von Azure (Steffan, wie am Telefon), dorthin geht nur der Antworttext. Die Spracherkennung macht Safari selbst, dabei verarbeitet Apple deine Sprache.</p>
+    <label>Azure-Speech-Schlüssel
+      <input id="schluessel" type="password" autocomplete="off" spellcheck="false" placeholder="wird nur auf diesem Gerät gespeichert">
+    </label>
+    <label>Azure-Region
+      <input id="region" type="text" autocomplete="off" spellcheck="false" value="swedencentral">
+    </label>
+    <label>KI-Modell (einmaliger Download, danach offline im Gerät)
+      <select id="modell"></select>
+    </label>
+    <label>Anrede
+      <select id="anrede"><option value="sie">Sie</option><option value="du">Du</option></select>
+    </label>
+    <button id="laden" class="gross">Modell laden &amp; starten</button>
+    <progress id="fortschritt" max="1" value="0" hidden></progress>
+    <p id="ladeText" class="hinweis" role="status"></p>
+    <button id="vergessen" class="link">Schlüssel und Modelle von diesem Gerät löschen</button>
+    <p class="hinweis klein-text">Nur private Nutzung. Inhalte sind KI-erzeugt. <a href="lizenzen.html">Lizenzen</a></p>
+  </section>
+</main>
+<script src="vendor/speech-sdk.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
