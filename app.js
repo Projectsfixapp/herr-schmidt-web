@@ -609,9 +609,9 @@ async function starten() {
     const gruesse = [];
     zustand.stimme = TEST ? new TestStimme(zustand.ctx) : new Stimme(schluessel, region);
     const gpuZugang = localStorage.getItem(SPEICHER.gpuZugang);
-    for (const pid of aktivePids()) { // Anam-Gesicht (Herr Schmidt), Schein ueber eigenen Modal-Dienst
+    for (const pid of aktivePids()) { // Anam-Gesicht beider Figuren wie Jarvis, Schein ueber eigenen Modal-Dienst
       const fig = zustand.fig[pid];
-      if (gpuZugang && pid === "herr-schmidt" && !PARAM.has("ohneanam") && !fig.anam) {
+      if (gpuZugang && !PARAM.has("ohneanam") && !fig.anam) { // beide Figuren: Anam wie Jarvis
         fig.anam = new AnamFigur({ pid, video: fig.kachel.querySelector("video.anam"), zugang: gpuZugang,
           modell: PARAM.get("anammodell"), beiStatus: status });
       }
