@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self' blob:; connect-src 'self' https://dennis-beichert--schmidt-light-meeting-web.us-east.modal.run wss://dennis-beichert--schmidt-light-meeting-web.us-east.modal.run https://*.anam.ai wss://*.anam.ai; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; style-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Herr Schmidt im Meeting</title>
+<link rel="stylesheet" href="meeting.css?v=0.5.0">
+</head>
+<body>
+<!-- Bot-Ansicht: im Recall-Browser ist diese Seite die Kamera von Herrn Schmidt -->
+<main id="bot" hidden>
+  <video id="gesicht" playsinline autoplay></video>
+  <video id="ruhe" src="avatar/idle.mp4" playsinline autoplay muted loop></video>
+  <p id="botstatus"></p>
+</main>
+
+<!-- Steuerung: Dennis holt Herrn Schmidt in ein Meeting -->
+<main id="steuerung" hidden>
+  <h1>Herr Schmidt ins Meeting holen</h1>
+  <p>Frau Schmidt laden Sie wie gewohnt über Jarvis ein. Herr Schmidt kommt getrennt dazu.</p>
+  <label>Meeting-Link <input id="link" type="url" placeholder="https://teams.microsoft.com/…" autocomplete="off"></label>
+  <label>Anrede
+    <select id="anrede"><option value="sie">Sie</option><option value="du">Du</option></select>
+  </label>
+  <button id="einladen" type="button">Herrn Schmidt einladen</button>
+  <button id="verlassen" type="button" hidden>Herrn Schmidt rausholen</button>
+  <p id="status" role="status"></p>
+  <p class="klein">Herr Schmidt hört alles im Meeting mit (Spracherkennung bei Azure) und antwortet nur, wenn
+    jemand „Herr Schmidt“ sagt. Es wird nichts aufgezeichnet oder gespeichert. Sagen Sie den anderen
+    Teilnehmern vorher, dass eine KI dabei ist.</p>
+</main>
+<script type="module" src="meeting.js?v=0.5.0"></script>
+</body>
+</html>
