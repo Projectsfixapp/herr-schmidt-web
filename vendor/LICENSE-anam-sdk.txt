@@ -1,0 +1,5 @@
+MIT License
+
+Copyright (c) Anam AI
+
+See https://www.npmjs.com/package/@anam-ai/js-sdk (license: MIT)

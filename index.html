@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com https://*.tts.speech.microsoft.com wss://*.tts.speech.microsoft.com https://*.api.cognitive.microsoft.com; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com https://*.tts.speech.microsoft.com wss://*.tts.speech.microsoft.com https://*.api.cognitive.microsoft.com wss://dennis-beichert--schmidt-light-render-renderer-web.us-east.modal.run https://dennis-beichert--schmidt-light-anam-web.us-east.modal.run https://*.anam.ai wss://*.anam.ai; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; style-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css?v=0.3.1">
+<link rel="stylesheet" href="style.css?v=0.4.0">
 <title>Frau &amp; Herr Schmidt</title>
 </head>
 <body>
@@ -24,6 +24,7 @@
     <div class="figur" data-pid="herr-schmidt">
       <canvas width="1280" height="720" aria-label="Herr Schmidt, KI-Avatar"></canvas>
       <video src="avatar/idle.mp4" muted playsinline loop preload="auto"></video>
+      <video class="anam" playsinline autoplay hidden aria-label="Herr Schmidt, KI-Avatar (Anam)"></video>
       <span class="name">Herr Schmidt (KI)</span><span class="zustand"></span>
     </div>
     <div id="status" role="status" aria-live="polite">Bitte einrichten</div>
@@ -77,6 +78,6 @@
   </section>
 </main>
 <script src="vendor/speech-sdk.js"></script>
-<script type="module" src="app.js?v=0.3.1"></script>
+<script type="module" src="app.js?v=0.4.0"></script>
 </body>
 </html>

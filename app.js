@@ -4,9 +4,11 @@
 // Modus "beide": Turn-Koordination wie LIGHT V4 (koordination.js) – nie zwei KI gleichzeitig hoerbar.
 
 import { CreateWebWorkerMLCEngine, prebuiltAppConfig, deleteModelAllInfoInCache } from "./vendor/web-llm.js";
-import { Mundformen } from "./lip.js?v=0.3.1";
-import { begruessung, peerNachricht, PERSONAS, Satzteiler, ssml, systemprompt } from "./persona.js?v=0.3.1";
-import { Art, TurnKoordinator } from "./koordination.js?v=0.3.1";
+import { Mundformen } from "./lip.js?v=0.4.0";
+import { begruessung, peerNachricht, PERSONAS, Satzteiler, ssml, systemprompt } from "./persona.js?v=0.4.0";
+import { Art, TurnKoordinator } from "./koordination.js?v=0.4.0";
+import { GPU_URL, GpuRender } from "./gpu.js?v=0.4.0";
+import { AnamFigur } from "./anam.js?v=0.4.0";
 
 const MODELLE = [
   { id: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC", name: "Qwen 2.5 1,5B – schnell, ca. 1 GB" },
@@ -20,15 +22,22 @@ const DIAG = PARAM.has("diag") || TEST; // Messwerte anzeigen
 const BLEND = PARAM.get("blend") !== "0"; // weiche Mundueberblendung (A/B-Vergleich mit ?blend=0)
 if (TEST) MODELLE.unshift({ id: "Qwen2.5-0.5B-Instruct-q4f16_1-MLC", name: "TEST Qwen 0,5B" });
 const SPEICHER = {
-  schluessel: "hs.azureKey", region: "hs.azureRegion", modell: "hs.modell", anrede: "hs.anrede", anredeFrau: "hs.anredeFrau", modus: "hs.modus",
+  gpuZugang: "hs.gpuZugang", schluessel: "hs.azureKey", region: "hs.azureRegion", modell: "hs.modell", anrede: "hs.anrede", anredeFrau: "hs.anredeFrau", modus: "hs.modus",
 };
 const $ = (id) => document.getElementById(id);
+// Persoenlicher Link .../#zugang=... legt den GPU-Zugang auf dem Geraet ab (kein Passwort)
+{
+  const frag = new URLSearchParams(location.hash.slice(1));
+  const z = frag.get("zugang");
+  if (z && /^[A-Za-z0-9_-]{20,100}$/.test(z)) localStorage.setItem("hs.gpuZugang", z);
+  if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+}
 const PIDS = ["frau-schmidt", "herr-schmidt"];
 
 const zustand = {
   engine: null, modell: "", anrede: { "frau-schmidt": "sie", "herr-schmidt": "sie" }, modus: "herr", gen: 0,
   ctx: null, stimme: null, wakeLock: null, hoert: false, mess: null,
-  koord: null, aktiv: null, // aktiv = pid, die gerade erzeugt/spricht
+  koord: null, aktiv: null, gpu: null, // aktiv = pid, die gerade erzeugt/spricht
   fig: {}, // pid -> {spieler, mund, atlas, patches, verlauf, canvas, video, kachel}
 };
 
@@ -203,9 +212,54 @@ function naechsteBasis(atlas, i) {
   return best;
 }
 
+// ------------------------------------------------------------- GPU-Lippen --
+function gpuBereit(fig) { return !!(zustand.gpu && zustand.gpu.status === "bereit" && fig.atlas); }
+
+/** Idle-Frame, an dem der gerenderte Strom ansetzt: etwas voraus, weil Ton + Bild erst folgen. */
+function startPos(fig) {
+  const a = fig.atlas;
+  return Math.floor(fig.video.currentTime * a.fps_idle) + Math.round(0.8 * a.fps_idle);
+}
+
+function stroemeLeeren(fig) {
+  if (!fig?.stroeme) return;
+  for (const x of fig.stroeme) zustand.gpu?.verwerfen(x.s);
+  fig.stroeme = [];
+  fig.letztesBild = null;
+}
+
+/** Zeichnet das GPU-Bild zur gerade hoerbaren Stelle. true = gezeichnet. */
+function zeichneStrom(fig) {
+  if (!fig.stroeme?.length) return false;
+  const sp = fig.spieler, ctx = sp.ctx;
+  const t = ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0);
+  while (fig.stroeme.length && t > fig.stroeme[0].start + fig.stroeme[0].dauer + 0.08) {
+    const alt = fig.stroeme.shift();
+    zustand.gpu?.verwerfen(alt.s);
+  }
+  const akt = fig.stroeme[0];
+  let b = null;
+  if (akt && t >= akt.start) b = akt.s.bild(Math.floor((t - akt.start) * 25));
+  if (b) {
+    fig.ctx2d.drawImage(b, 0, 0, fig.canvas.width, fig.canvas.height);
+    fig.letztesBild = { b, nr: Math.floor((t - akt.start) * 25), s: akt.s };
+    return true;
+  }
+  if (fig.letztesBild && sp.spricht()) { // Luecke zwischen Saetzen: Bild halten statt Sprung
+    try { fig.ctx2d.drawImage(fig.letztesBild.b, 0, 0, fig.canvas.width, fig.canvas.height); return true; } catch { return false; }
+  }
+  if (!fig.stroeme.length && fig.letztesBild) { // Ende: Idle-Video an der passenden Stelle fortsetzen
+    const { s, nr } = fig.letztesBild, a = fig.atlas;
+    if (a && s.pos0 != null) fig.video.currentTime = ((s.pos0 + nr + 1) % a.frames) / a.fps_idle;
+    fig.letztesBild = null;
+  }
+  return false;
+}
+
 function zeichneFigur(fig) {
   const video = fig.video, g = fig.ctx2d;
   if (!video || video.readyState < 2) return;
+  if (zeichneStrom(fig)) return;
   g.drawImage(video, 0, 0, fig.canvas.width, fig.canvas.height);
   const a = fig.atlas;
   const m = a && fig.spieler ? fig.spieler.mundJetzt() : null;
@@ -273,7 +327,7 @@ function nachrichten(pid, inhalt) {
 /** Alles sofort still: Generierung, Audio beider Figuren. */
 function stoppen() {
   zustand.gen++;
-  for (const pid of PIDS) zustand.fig[pid]?.spieler?.stopp();
+  for (const pid of PIDS) { zustand.fig[pid]?.spieler?.stopp(); zustand.fig[pid]?.anam?.unterbrechen(); stroemeLeeren(zustand.fig[pid]); }
   try { zustand.engine?.interruptGenerate(); } catch { /* nichts laeuft */ }
   if (zustand.aktiv) figurZustand(zustand.aktiv, "bereit");
   zustand.aktiv = null;
@@ -283,14 +337,45 @@ function stoppen() {
 function sprecher(pid, gen) {
   const fig = zustand.fig[pid];
   let kette = Promise.resolve();
+  // GPU-Auftraege in Satzreihenfolge, sobald der Ton da ist (nicht erst beim Abspielen)
+  let pos = null, auftraege = Promise.resolve();
   return (satz) => {
     const tts = zustand.stimme.sprich(satz, PERSONAS[pid].stimme); // sofort anfordern (parallel), spielen in Reihenfolge
+    const strom = (auftraege = auftraege.then(async () => {
+      const pcm = await tts;
+      if (gen !== zustand.gen || !gpuBereit(fig)) return null;
+      if (pos === null) pos = startPos(fig);
+      const s = zustand.gpu.rendern(pcm, 24000, pos);
+      pos += s.erwartet;
+      return s;
+    }).catch(() => null));
     kette = kette.then(async () => {
       const pcm = await tts;
       if (gen !== zustand.gen) return;
       const m = zustand.mess;
       if (m && !m.pcm) m.pcm = performance.now();
-      const start = fig.spieler.spiele(pcm, fig.mund ? fig.mund.folge(pcm, 24000) : []);
+      if (fig.anam) { // Anam-Gesicht wie Jarvis: Ton UND Bild kommen aus Anam, lokal stumm
+        try {
+          const start = await fig.anam.sprich(pcm, 24000);
+          if (gen !== zustand.gen) { fig.anam.unterbrechen(); return; }
+          figurZustand(pid, "spricht");
+          if (m && !m.ton) { m.ton = start; m.bild = start; messungMelden(m); }
+          return;
+        } catch (e) {
+          status("Anam aus: " + e.message + " – einfacher Mund");
+          fig.anam = null;
+        }
+      }
+      const s = await strom;
+      let gpuOk = false;
+      if (s) {
+        gpuOk = (await s.bereit(4, 6000)) && !s.fehler; // GPU rechnet ~35 fps > 25 fps Wiedergabe: kurzer Vorlauf reicht
+        if (!gpuOk) { zustand.gpu.verwerfen(s); status("GPU-Lippen ausgefallen – einfacher Mund"); }
+        if (m && !m.bild) m.bild = performance.now();
+      }
+      if (gen !== zustand.gen) { if (s) zustand.gpu.verwerfen(s); return; }
+      const start = fig.spieler.spiele(pcm, gpuOk || !fig.mund ? [] : fig.mund.folge(pcm, 24000));
+      if (gpuOk) fig.stroeme.push({ start, dauer: pcm.length / 24000, s });
       figurZustand(pid, "spricht");
       if (m && !m.ton) { m.ton = fig.spieler.perfZeit(start); messungMelden(m); }
     }).catch((e) => { if (gen === zustand.gen) status(e.message); });
@@ -337,6 +422,7 @@ async function antworten(pid, inhalt, anzeige) {
     if (gen === zustand.gen) for (const satz of teiler.ende()) satzRaus(satz);
     await letzte;
     await fig.spieler.fertig(gen);
+    await fig.anam?.fertig(() => gen === zustand.gen);
   } catch (e) {
     if (gen === zustand.gen) status("Fehler: " + (e.message || e));
   }
@@ -457,6 +543,7 @@ function buehneAufbauen() {
     fig.video = k.querySelector("video");
     fig.ctx2d = fig.canvas?.getContext("2d");
     fig.spieler ||= new Spieler(zustand.ctx);
+    fig.stroeme ||= [];
     k.classList.toggle("ohne-bild", !PERSONAS[pid].avatar);
   }
   document.title = zustand.modus === "beide" ? "Frau & Herr Schmidt" : PERSONAS[pids[0]].name;
@@ -521,6 +608,21 @@ async function starten() {
     $("ladeText").textContent = "Azure-Stimme prüfen …";
     const gruesse = [];
     zustand.stimme = TEST ? new TestStimme(zustand.ctx) : new Stimme(schluessel, region);
+    const gpuZugang = localStorage.getItem(SPEICHER.gpuZugang);
+    for (const pid of aktivePids()) { // Anam-Gesicht (Herr Schmidt), Schein ueber eigenen Modal-Dienst
+      const fig = zustand.fig[pid];
+      if (gpuZugang && pid === "herr-schmidt" && !PARAM.has("ohneanam") && !fig.anam) {
+        fig.anam = new AnamFigur({ pid, video: fig.kachel.querySelector("video.anam"), zugang: gpuZugang,
+          modell: PARAM.get("anammodell"), beiStatus: status });
+      }
+    }
+    if (gpuZugang && PARAM.has("musetalk") && aktivePids().some((p) => PERSONAS[p].avatar)) {
+      zustand.gpu ||= new GpuRender(PARAM.get("gpu") || GPU_URL, gpuZugang);
+      status("GPU-Lippen starten …");
+      zustand.gpu.verbinden() // Kaltstart laeuft parallel zum Modell-Laden
+        .then(() => status("bereit · GPU-Lippen an"))
+        .catch((e) => status("GPU-Lippen aus: " + e.message));
+    }
     for (const pid of aktivePids()) {
       const text = begruessung(zustand.anrede[pid], pid, zustand.modus === "beide");
       gruesse.push({ pid, text, pcm: TEST ? null : await zustand.stimme.sprich(text, PERSONAS[pid].stimme) }); // prueft Schluessel
@@ -562,6 +664,9 @@ async function starten() {
     for (const g of gruesse) {
       if (!g.pcm) continue;
       const fig = zustand.fig[g.pid];
+      if (fig.anam) {
+        try { await fig.anam.sprich(g.pcm, 24000); continue; } catch (e) { status("Anam aus: " + e.message); fig.anam = null; }
+      }
       const start = fig.spieler.spiele(g.pcm, fig.mund ? fig.mund.folge(g.pcm, 24000) : [], 24000, ab);
       ab = start + g.pcm.length / 24000 + 0.25;
     }

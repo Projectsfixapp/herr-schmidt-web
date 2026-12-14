@@ -133,6 +133,7 @@ export class Mundformen {
     this.y = atlas.train_y;
     this.k = k;
     this.formen = atlas.k;
+    this.oeffnung = Array.isArray(atlas.oeffnung) && atlas.oeffnung.length === atlas.k ? atlas.oeffnung : null;
   }
 
   form(f) {
@@ -155,12 +156,83 @@ export class Mundformen {
     return bestY;
   }
 
-  /** PCM (beliebige Rate) -> Folge von Formen je 40 ms, geglaettet (Median aus 3). */
+  /** PCM (beliebige Rate) -> Folge von Formen je 40 ms, zeitlich geglaettet. */
   folge(pcm, sr) {
     const f = merkmale(auf16k(pcm, sr), this.m).map((v) => this.form(v));
+    if (this.oeffnung) return glaetten(f, this.oeffnung);
     return f.map((v, i) => {
       const a = f[i - 1] ?? v, c = f[i + 1] ?? v;
       return a === c ? a : v; // Ausreisser (einzelner Frame) glaetten
     });
   }
+}
+
+/**
+ * Formfolge beruhigen (gegen Flackern). Der Satz liegt vollstaendig vor, also darf
+ * die Glaettung in beide Richtungen schauen.
+ * 1. Kurze Pausen im Satz (< luecke Frames) bleiben sichtbar: geschlossener Mund statt
+ *    Umschalten auf das Originalvideo.
+ * 2. Mundoeffnung (0..1 je Form) mit Dreiecksfenster glaetten.
+ * 3. Schluesselbilder an den Wendepunkten auf/zu (Hysterese `hub`, Abstand >= `halten`),
+ *    dazu Anfang und Ende jedes Sprachstuecks. So folgt der Mund den Silben statt dem Rauschen.
+ * 4. Form je Schluesselbild: kNN-Form, wenn ihre Oeffnung passt, sonst naechste Oeffnung.
+ *    Dazwischen gilt das naechstgelegene Schluesselbild (Wechsel in der Mitte, die
+ *    Ueberblendung im Renderer macht ihn weich).
+ */
+export function glaetten(roh, oeffnung, { luecke = 6, radius = 1, toleranz = 0.08, hub = 0.1, halten = 3 } = {}) {
+  const n = roh.length;
+  if (!n) return [];
+  const zu = oeffnung.indexOf(Math.min(...oeffnung));
+  const f = roh.slice();
+  for (let i = 0; i < n; ) { // 1) kurze Pausen zwischen Sprache fuellen
+    if (f[i] >= 0) { i++; continue; }
+    let j = i;
+    while (j < n && f[j] < 0) j++;
+    if (i > 0 && j < n && j - i < luecke) for (let t = i; t < j; t++) f[t] = zu;
+    i = j;
+  }
+  const o = f.map((v) => (v < 0 ? -1 : oeffnung[v]));
+  const g = o.map((v, i) => { // 2) glaetten innerhalb der Sprache
+    if (v < 0) return -1;
+    let s = 0, w = 0;
+    for (let d = -radius; d <= radius; d++) {
+      const u = o[i + d];
+      if (u === undefined || u < 0) continue;
+      const k = radius + 1 - Math.abs(d);
+      s += u * k; w += k;
+    }
+    return s / w;
+  });
+  const nahe = (ziel) => {
+    let best = zu, bd = 9;
+    oeffnung.forEach((v, k) => { const d = Math.abs(v - ziel); if (d < bd) { bd = d; best = k; } });
+    return best;
+  };
+  const formAn = (i) => (Math.abs(oeffnung[f[i]] - g[i]) <= toleranz ? f[i] : nahe(g[i]));
+  const out = f.map((v) => (v < 0 ? -1 : 0));
+  for (let i = 0; i < n; ) { // 3) je Sprachstueck Schluesselbilder
+    if (g[i] < 0) { i++; continue; }
+    let j = i;
+    while (j < n && g[j] >= 0) j++;
+    const keys = [i];
+    let ext = i, richtung = 0;
+    for (let t = i + 1; t < j; t++) {
+      if (richtung >= 0 && g[t] >= g[ext]) { ext = t; richtung = 1; continue; }
+      if (richtung <= 0 && g[t] <= g[ext]) { ext = t; richtung = -1; continue; }
+      if (Math.abs(g[t] - g[ext]) >= hub && ext - keys[keys.length - 1] >= halten) {
+        keys.push(ext);
+        richtung = g[t] > g[ext] ? 1 : -1;
+        ext = t;
+      }
+    }
+    if (j - 1 - keys[keys.length - 1] >= halten) keys.push(j - 1);
+    const formen = keys.map(formAn); // 4)
+    let k = 0;
+    for (let t = i; t < j; t++) {
+      while (k + 1 < keys.length && t - keys[k] > keys[k + 1] - t) k++;
+      out[t] = formen[k];
+    }
+    i = j;
+  }
+  return out;
 }
