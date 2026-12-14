@@ -5,16 +5,32 @@ html, body { margin: 0; height: 100%; background: #000; color: #eee;
 #app { min-height: 100%; display: flex; flex-direction: column;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 #buehne { position: relative; width: 100%; height: 56vh; background: #000; overflow: hidden; }
-#avatar { width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; display: block; }
-#idle { display: none; }
-.ki { position: absolute; right: 12px; bottom: 12px; padding: 3px 9px; font-weight: 700; font-size: 14px;
+#buehne { display: flex; gap: 2px; }
+.figur { position: relative; flex: 1; min-width: 0; height: 100%; overflow: hidden; background: #000; cursor: pointer; }
+.figur[hidden] { display: none; }
+.figur canvas { width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; display: block;
+  filter: grayscale(1); /* Bildwelt ausschliesslich schwarz-weiss (V4 2.1) */ }
+.figur video { display: none; }
+.platzhalter { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 50% 40%, #2a2a2a, #000 70%); color: #ddd; font-size: 22px; letter-spacing: .02em; }
+.platzhalter small { font-size: 13px; opacity: .6; margin-top: 6px; }
+.figur .name { position: absolute; right: 10px; bottom: 10px; padding: 3px 8px; font-weight: 700; font-size: 13px;
   background: rgba(0,0,0,.65); border: 1px solid rgba(255,255,255,.7); border-radius: 6px; }
+.figur .zustand { position: absolute; right: 10px; top: 10px; font-size: 12px; padding: 2px 7px; border-radius: 6px;
+  background: rgba(0,0,0,.55); }
+.figur .zustand:empty { display: none; }
+.figur[data-zustand="spricht"] { box-shadow: inset 0 0 0 2px rgba(255,255,255,.85); }
+.figur[data-zustand="stumm"] canvas, .figur[data-zustand="stumm"] .platzhalter { opacity: .45; }
+#wer:empty { display: none; }
+#diag { position: absolute; left: 12px; top: 12px; right: 12px; font: 12px/1.3 ui-monospace, monospace;
+  background: rgba(0,0,0,.6); padding: 4px 8px; border-radius: 6px; }
 #status { position: absolute; left: 12px; bottom: 12px; font-size: 14px; opacity: .8;
   background: rgba(0,0,0,.5); padding: 3px 8px; border-radius: 6px; }
 section { padding: 14px 16px; }
 #einrichtung, #gespraech { flex: 1; }
 h1 { font-size: 24px; margin: 4px 0 10px; } h1 small { font-size: 14px; opacity: .6; font-weight: 400; }
 label { display: block; margin: 10px 0; font-size: 15px; }
+label[hidden] { display: none; }
 input, select { width: 100%; margin-top: 4px; padding: 11px; font-size: 17px; border-radius: 10px;
   border: 1px solid #444; background: #111; color: #eee; }
 button { font: inherit; border: 0; border-radius: 12px; cursor: pointer; }

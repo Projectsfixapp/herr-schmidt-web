@@ -1,3 +1,3 @@
-# Herr Schmidt (privat)
+# Frau & Herr Schmidt (privat)
 
-Private Web-App. KI-Avatar; Inhalte KI-erzeugt. Quelle: privates Repo.
+Private Web-App. KI-Avatare; Inhalte KI-erzeugt. Quelle: privates Repo.

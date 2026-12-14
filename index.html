@@ -11,21 +11,28 @@
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css">
-<title>Herr Schmidt</title>
+<link rel="stylesheet" href="style.css?v=0.3.1">
+<title>Frau &amp; Herr Schmidt</title>
 </head>
 <body>
 <main id="app">
-  <section id="buehne" aria-label="Avatar">
-    <canvas id="avatar" width="1280" height="720" aria-label="Herr Schmidt, KI-Avatar"></canvas>
-    <video id="idle" src="avatar/idle.mp4" muted playsinline loop preload="auto"></video>
-    <span class="ki" aria-label="Kennzeichnung: KI-Avatar">KI</span>
+  <section id="buehne" aria-label="Avatare" data-modus="herr">
+    <div class="figur" data-pid="frau-schmidt" hidden>
+      <div class="platzhalter" aria-label="Frau Schmidt, KI">Frau Schmidt<small>Bildmaterial folgt</small></div>
+      <span class="name">Frau Schmidt (KI)</span><span class="zustand"></span>
+    </div>
+    <div class="figur" data-pid="herr-schmidt">
+      <canvas width="1280" height="720" aria-label="Herr Schmidt, KI-Avatar"></canvas>
+      <video src="avatar/idle.mp4" muted playsinline loop preload="auto"></video>
+      <span class="name">Herr Schmidt (KI)</span><span class="zustand"></span>
+    </div>
     <div id="status" role="status" aria-live="polite">Bitte einrichten</div>
+    <div id="diag" hidden></div>
   </section>
 
   <section id="gespraech" hidden>
     <p id="du" class="zeile"></p>
-    <p id="er" class="zeile er"></p>
+    <p class="zeile er"><b id="wer"></b> <span id="er"></span></p>
     <div class="knoepfe">
       <button id="sprechen" class="gross" aria-label="Zum Sprechen tippen">Tippen &amp; sprechen</button>
       <button id="stopp" class="klein" aria-label="Antwort stoppen">Stopp</button>
@@ -38,8 +45,8 @@
   </section>
 
   <section id="einrichtung">
-    <h1>Herr Schmidt <small>privat</small></h1>
-    <p class="hinweis">Alles läuft hier im Browser: Die KI rechnet auf diesem iPhone. Die Stimme kommt von Azure (Steffan, wie am Telefon), dorthin geht nur der Antworttext. Die Spracherkennung macht Safari selbst, dabei verarbeitet Apple deine Sprache.</p>
+    <h1>Frau &amp; Herr Schmidt <small>privat</small></h1>
+    <p class="hinweis">Alles läuft hier im Browser: Die KI rechnet auf diesem iPhone. Die Stimmen kommen von Azure (Emma2 und Steffan, wie am Telefon), dorthin geht nur der Antworttext. Die Spracherkennung macht Safari selbst, dabei verarbeitet Apple deine Sprache.</p>
     <label>Azure-Speech-Schlüssel
       <input id="schluessel" type="password" autocomplete="off" spellcheck="false" placeholder="wird nur auf diesem Gerät gespeichert">
     </label>
@@ -49,8 +56,18 @@
     <label>KI-Modell (einmaliger Download, danach offline im Gerät)
       <select id="modell"></select>
     </label>
-    <label>Anrede
+    <label>Gesprächspartner
+      <select id="modus">
+        <option value="herr">Herr Schmidt</option>
+        <option value="frau">Frau Schmidt (Stimme, Bild folgt)</option>
+        <option value="beide">Frau und Herr Schmidt</option>
+      </select>
+    </label>
+    <label id="anredeHerrZeile">Anrede Herr Schmidt
       <select id="anrede"><option value="sie">Sie</option><option value="du">Du</option></select>
+    </label>
+    <label id="anredeFrauZeile">Anrede Frau Schmidt
+      <select id="anredeFrau"><option value="sie">Sie</option><option value="du">Du</option></select>
     </label>
     <button id="laden" class="gross">Modell laden &amp; starten</button>
     <progress id="fortschritt" max="1" value="0" hidden></progress>
@@ -60,6 +77,6 @@
   </section>
 </main>
 <script src="vendor/speech-sdk.js"></script>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=0.3.1"></script>
 </body>
 </html>

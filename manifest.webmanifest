@@ -1,6 +1,6 @@
 {
-  "name": "Herr Schmidt",
-  "short_name": "Herr Schmidt",
+  "name": "Frau & Herr Schmidt",
+  "short_name": "Schmidt",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#000000",

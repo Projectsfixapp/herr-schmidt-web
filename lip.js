@@ -5,24 +5,41 @@ export const SR = 16000;
 export const FPS = 25;
 const HOP = SR / FPS; // 640
 
+const _tabellen = new Map();
+function tabellen(n) {
+  let t = _tabellen.get(n);
+  if (!t) {
+    const rev = new Uint32Array(n);
+    for (let i = 1, j = 0; i < n; i++) {
+      let bit = n >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      rev[i] = j;
+    }
+    const cos = new Float64Array(n / 2), sin = new Float64Array(n / 2);
+    for (let k = 0; k < n / 2; k++) { cos[k] = Math.cos((-2 * Math.PI * k) / n); sin[k] = Math.sin((-2 * Math.PI * k) / n); }
+    t = { rev, cos, sin };
+    _tabellen.set(n, t);
+  }
+  return t;
+}
+
 function fftLeistung(re, im) {
-  // In-place radix-2 FFT, Laenge Zweierpotenz.
-  const n = re.length;
-  for (let i = 1, j = 0; i < n; i++) {
-    let bit = n >> 1;
-    for (; j & bit; bit >>= 1) j ^= bit;
-    j ^= bit;
+  // In-place radix-2 FFT, Laenge Zweierpotenz. Drehfaktoren und Bitumkehr einmal je n vorberechnet.
+  const n = re.length, { rev, cos, sin } = tabellen(n);
+  for (let i = 1; i < n; i++) {
+    const j = rev[i];
     if (i < j) {
-      [re[i], re[j]] = [re[j], re[i]];
-      [im[i], im[j]] = [im[j], im[i]];
+      let x = re[i]; re[i] = re[j]; re[j] = x;
+      x = im[i]; im[i] = im[j]; im[j] = x;
     }
   }
   for (let len = 2; len <= n; len <<= 1) {
-    const w = (-2 * Math.PI) / len;
+    const halb = len >> 1, schritt = n / len;
     for (let i = 0; i < n; i += len) {
-      for (let k = 0; k < len / 2; k++) {
-        const c = Math.cos(w * k), s = Math.sin(w * k);
-        const a = i + k, b = i + k + len / 2;
+      for (let k = 0; k < halb; k++) {
+        const c = cos[k * schritt], s = sin[k * schritt];
+        const a = i + k, b = a + halb;
         const tr = re[b] * c - im[b] * s, ti = re[b] * s + im[b] * c;
         re[b] = re[a] - tr; im[b] = im[a] - ti;
         re[a] += tr; im[a] += ti;
