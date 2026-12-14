@@ -4,11 +4,11 @@
 // Modus "beide": Turn-Koordination wie LIGHT V4 (koordination.js) – nie zwei KI gleichzeitig hoerbar.
 
 import { CreateWebWorkerMLCEngine, prebuiltAppConfig, deleteModelAllInfoInCache } from "./vendor/web-llm.js";
-import { Mundformen } from "./lip.js?v=0.4.1";
-import { begruessung, peerNachricht, PERSONAS, Satzteiler, ssml, systemprompt } from "./persona.js?v=0.4.1";
-import { Art, TurnKoordinator } from "./koordination.js?v=0.4.1";
-import { GPU_URL, GpuRender } from "./gpu.js?v=0.4.1";
-import { AnamFigur } from "./anam.js?v=0.4.1";
+import { Mundformen } from "./lip.js?v=0.4.2";
+import { begruessung, peerNachricht, PERSONAS, Satzteiler, ssml, systemprompt } from "./persona.js?v=0.4.2";
+import { Art, TurnKoordinator } from "./koordination.js?v=0.4.2";
+import { GPU_URL, GpuRender } from "./gpu.js?v=0.4.2";
+import { AnamFigur } from "./anam.js?v=0.4.2";
 
 const MODELLE = [
   { id: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC", name: "Qwen 2.5 1,5B – schnell, ca. 1 GB" },
@@ -609,9 +609,10 @@ async function starten() {
     const gruesse = [];
     zustand.stimme = TEST ? new TestStimme(zustand.ctx) : new Stimme(schluessel, region);
     const gpuZugang = localStorage.getItem(SPEICHER.gpuZugang);
-    for (const pid of aktivePids()) { // Anam-Gesicht beider Figuren wie Jarvis, Schein ueber eigenen Modal-Dienst
+    for (const pid of aktivePids()) { // Anam-Gesicht wie Jarvis, Schein ueber eigenen Modal-Dienst
       const fig = zustand.fig[pid];
-      if (gpuZugang && !PARAM.has("ohneanam") && !fig.anam) { // beide Figuren: Anam wie Jarvis
+      // Nur Herr Schmidt: Frau Schmidt laeuft getrennt in Jarvis (Dennis 14.12.).
+      if (pid === "herr-schmidt" && gpuZugang && !PARAM.has("ohneanam") && !fig.anam) {
         fig.anam = new AnamFigur({ pid, video: fig.kachel.querySelector("video.anam"), zugang: gpuZugang,
           modell: PARAM.get("anammodell"), beiStatus: status });
       }
