@@ -4,11 +4,11 @@
 // Modus "beide": Turn-Koordination wie LIGHT V4 (koordination.js) – nie zwei KI gleichzeitig hoerbar.
 
 import { CreateWebWorkerMLCEngine, prebuiltAppConfig, deleteModelAllInfoInCache } from "./vendor/web-llm.js";
-import { Mundformen } from "./lip.js?v=0.4.0";
-import { begruessung, peerNachricht, PERSONAS, Satzteiler, ssml, systemprompt } from "./persona.js?v=0.4.0";
-import { Art, TurnKoordinator } from "./koordination.js?v=0.4.0";
-import { GPU_URL, GpuRender } from "./gpu.js?v=0.4.0";
-import { AnamFigur } from "./anam.js?v=0.4.0";
+import { Mundformen } from "./lip.js?v=0.4.1";
+import { begruessung, peerNachricht, PERSONAS, Satzteiler, ssml, systemprompt } from "./persona.js?v=0.4.1";
+import { Art, TurnKoordinator } from "./koordination.js?v=0.4.1";
+import { GPU_URL, GpuRender } from "./gpu.js?v=0.4.1";
+import { AnamFigur } from "./anam.js?v=0.4.1";
 
 const MODELLE = [
   { id: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC", name: "Qwen 2.5 1,5B – schnell, ca. 1 GB" },
