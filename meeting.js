@@ -3,6 +3,8 @@
 //  sonst        -> Steuerung fuer Dennis: Bot einladen / rausholen (persoenlicher Zugang wie in der App).
 // Alle Schluessel bleiben im Modal-Dienst cloud/schmidt_meeting.py. Diese Seite haelt nur Scheine.
 
+import { linkFinden } from "./meeting-link.js?v=0.6.0";
+
 const DIENST = "https://dennis-beichert--schmidt-light-meeting-web.us-east.modal.run";
 const SDK_URL = "./vendor/anam-sdk-4.30.1.js";
 const ZUGANG_KEY = "hs.gpuZugang"; // derselbe Speicherplatz wie in app.js
@@ -15,11 +17,11 @@ if (frag.get("zugang")) {
   history.replaceState(null, "", location.pathname);
 }
 
-if (frag.get("m")) botStarten(frag.get("m"), frag.get("anrede") === "du" ? "du" : "sie");
+if (frag.get("m")) botStarten(frag.get("m"), frag.get("anrede") === "du" ? "du" : "sie", frag.get("avatar") !== "0");
 else steuerung();
 
 // --------------------------------------------------------------------- Bot-Ansicht --
-async function botStarten(schein, anrede) {
+async function botStarten(schein, anrede, mitAvatar) {
   $("bot").hidden = false;
   const zeig = (t) => { $("botstatus").textContent = t; };
   let strom = null, client = null, offen = false;
@@ -49,12 +51,14 @@ async function botStarten(schein, anrede) {
     const u = new URL(DIENST.replace("https://", "wss://") + "/ws");
     u.searchParams.set("m", schein);
     u.searchParams.set("anrede", anrede);
+    u.searchParams.set("avatar", mitAvatar ? "1" : "0");
     ws = new WebSocket(u);
     ws.binaryType = "arraybuffer";
     ws.onopen = () => { wartezeit = 1000; zeig(""); };
     ws.onmessage = (ev) => {
       if (typeof ev.data !== "string") {
         if (strom) { strom.sendAudioChunk(new Uint8Array(ev.data)); offen = true; }
+        else if (!mitAvatar) direktAbspielen(ev.data);
         return;
       }
       const d = JSON.parse(ev.data);
@@ -70,6 +74,21 @@ async function botStarten(schein, anrede) {
     };
   }
   verbinden();
+
+  // Ohne Avatar: Antwort-PCM (16 kHz s16le) lueckenlos hintereinander abspielen.
+  let naechster = 0;
+  function direktAbspielen(buf) {
+    const i16 = new Int16Array(buf);
+    const ab = ctx.createBuffer(1, i16.length, 16000);
+    const ch = ab.getChannelData(0);
+    for (let i = 0; i < i16.length; i++) ch[i] = i16[i] / 32768;
+    const q = ctx.createBufferSource();
+    q.buffer = ab;
+    q.connect(ctx.destination);
+    naechster = Math.max(naechster, ctx.currentTime + 0.05);
+    q.start(naechster);
+    naechster += ab.duration;
+  }
 
   // 16 kHz Float -> Int16, ca. 256 ms je Paket an den Dienst.
   const quelle = ctx.createMediaStreamSource(mic);
@@ -89,17 +108,26 @@ async function botStarten(schein, anrede) {
 }
 
 // ---------------------------------------------------------------------- Steuerung --
+const STATUS_TEXT = {
+  ready: ["Bereit", "warten"], joining_call: ["Wählt sich ein …", "warten"],
+  in_waiting_room: ["Im Wartebereich – bitte zulassen", "warten"],
+  in_call_not_recording: ["Im Meeting", "drin"], in_call_recording: ["Im Meeting", "drin"],
+  recording_permission_allowed: ["Im Meeting", "drin"], call_ended: ["Meeting beendet", "aus"],
+  done: ["Hat das Meeting verlassen", "aus"], fatal: ["Fehler beim Beitreten", "aus"],
+  recording_permission_denied: ["Im Meeting abgelehnt", "aus"],
+};
+const ENDE = new Set(["call_ended", "done", "fatal", "recording_permission_denied"]);
+
 function steuerung() {
   $("steuerung").hidden = false;
   const zeig = (t) => { $("status").textContent = t; };
   const zugang = localStorage.getItem(ZUGANG_KEY);
   if (!zugang) {
     zeig("Kein persönlicher Zugang auf diesem Gerät. Einmal den persönlichen Link öffnen.");
-    $("einladen").disabled = true;
     return;
   }
-  const bot = () => localStorage.getItem(BOT_KEY);
-  $("verlassen").hidden = !bot();
+  let anrede = localStorage.getItem("hs.meetingAnrede") || "sie";
+  let gefunden = null, abfrage = null;
 
   async function post(pfad, daten) {
     const r = await fetch(DIENST + pfad, {
@@ -111,31 +139,101 @@ function steuerung() {
     return d;
   }
 
-  $("einladen").onclick = async () => {
-    const link = $("link").value.trim();
-    if (!link.startsWith("https://")) { zeig("Bitte den kompletten Meeting-Link einfügen."); return; }
-    $("einladen").disabled = true;
-    zeig("Herr Schmidt geht ins Meeting …");
+  // Schritt 1: Link (ganze Einladung erlaubt)
+  function linkPruefen() {
+    gefunden = linkFinden($("link").value);
+    const p = $("plattform");
+    if (gefunden) { p.textContent = `✓ ${gefunden.plattform} erkannt`; p.className = "hinweis ok"; }
+    else if ($("link").value.trim()) { p.textContent = "Kein Teams-, Meet-, Zoom- oder Webex-Link gefunden."; p.className = "hinweis fehler"; }
+    else { p.textContent = ""; p.className = "hinweis"; }
+    $("einladen").disabled = !gefunden;
+  }
+  $("link").addEventListener("input", linkPruefen);
+  async function einfuegen(ziel, danach) {
+    try { $(ziel).value = await navigator.clipboard.readText(); danach?.(); }
+    catch { zeig("Zwischenablage nicht lesbar – bitte lange tippen und Einfügen wählen."); }
+  }
+  $("linkEinfuegen").onclick = () => einfuegen("link", linkPruefen);
+
+  // Schritt 2: Briefing
+  const zaehlen = () => { $("zeichen").textContent = $("briefing").value.length; };
+  $("briefing").addEventListener("input", zaehlen);
+  $("briefingEinfuegen").onclick = () => einfuegen("briefing", () => {
+    $("briefing").value = $("briefing").value.slice(0, 1500); zaehlen();
+  });
+
+  // Schritt 3: Sie/Du + ohne Avatar
+  const anredeZeigen = () => document.querySelectorAll("[data-anrede]")
+    .forEach((b) => b.classList.toggle("an", b.dataset.anrede === anrede));
+  document.querySelectorAll("[data-anrede]").forEach((b) => {
+    b.onclick = () => { anrede = b.dataset.anrede; localStorage.setItem("hs.meetingAnrede", anrede); anredeZeigen(); };
+  });
+  anredeZeigen();
+  $("ohneAvatar").checked = localStorage.getItem("hs.meetingOhneAvatar") === "1";
+  $("ohneAvatar").onchange = () => localStorage.setItem("hs.meetingOhneAvatar", $("ohneAvatar").checked ? "1" : "0");
+
+  // Laufendes Meeting
+  function laufend(an) {
+    $("karteNeu").hidden = an;
+    $("karteLaeuft").hidden = !an;
+    clearInterval(abfrage);
+    if (an) { statusHolen(); abfrage = setInterval(statusHolen, 5000); }
+  }
+  async function statusHolen() {
+    const bot = localStorage.getItem(BOT_KEY);
+    if (!bot) return laufend(false);
     try {
-      const d = await post("/einladen", { meeting_url: link, anrede: $("anrede").value });
+      const { status } = await post("/status", { bot_id: bot });
+      const [text, art] = STATUS_TEXT[status] || [status, "warten"];
+      $("botStatus").textContent = text;
+      $("punkt").className = `punkt ${art}`;
+      $("botInfo").textContent = localStorage.getItem("hs.meetingInfo") || "";
+      if (ENDE.has(status)) {
+        clearInterval(abfrage);
+        $("verlassen").textContent = "Neues Meeting";
+        $("verlassen").dataset.neu = "1";
+      }
+    } catch (e) {
+      $("botStatus").textContent = `Status nicht abrufbar (${e.message})`;
+    }
+  }
+
+  $("einladen").onclick = async () => {
+    if (!gefunden) return;
+    $("einladen").disabled = true;
+    zeig("Herr Schmidt wählt sich ein …");
+    try {
+      const d = await post("/einladen", {
+        meeting_url: gefunden.url, anrede, briefing: $("briefing").value.trim(), avatar: !$("ohneAvatar").checked,
+      });
       localStorage.setItem(BOT_KEY, d.bot_id);
-      $("verlassen").hidden = false;
-      zeig("Eingeladen. Im Meeting ggf. aus dem Wartebereich zulassen: „Herr Schmidt (KI)“.");
+      const info = [gefunden.plattform, anrede === "du" ? "Du" : "Sie",
+        $("ohneAvatar").checked ? "ohne Avatar" : "mit Avatar",
+        $("briefing").value.trim() ? "mit Briefing" : "ohne Briefing"].join(" · ");
+      localStorage.setItem("hs.meetingInfo", info);
+      $("briefing").value = ""; zaehlen();
+      zeig("");
+      laufend(true);
     } catch (e) {
       zeig(`Fehler: ${e.message}`);
-    } finally {
       $("einladen").disabled = false;
     }
   };
 
   $("verlassen").onclick = async () => {
-    try {
-      await post("/verlassen", { bot_id: bot() });
-      localStorage.removeItem(BOT_KEY);
-      $("verlassen").hidden = true;
-      zeig("Herr Schmidt hat das Meeting verlassen.");
-    } catch (e) {
-      zeig(`Fehler: ${e.message}`);
+    const bot = localStorage.getItem(BOT_KEY);
+    if ($("verlassen").dataset.neu !== "1" && bot) {
+      try { await post("/verlassen", { bot_id: bot }); }
+      catch (e) { zeig(`Fehler: ${e.message}`); return; }
     }
+    localStorage.removeItem(BOT_KEY);
+    localStorage.removeItem("hs.meetingInfo");
+    delete $("verlassen").dataset.neu;
+    $("verlassen").textContent = "Herrn Schmidt rausholen";
+    zeig("Herr Schmidt ist raus.");
+    laufend(false);
   };
+
+  linkPruefen();
+  laufend(!!localStorage.getItem(BOT_KEY));
 }

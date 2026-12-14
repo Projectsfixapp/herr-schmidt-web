@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self' blob:; connect-src 'self' https://dennis-beichert--schmidt-light-meeting-web.us-east.modal.run wss://dennis-beichert--schmidt-light-meeting-web.us-east.modal.run https://*.anam.ai wss://*.anam.ai; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; style-src 'self'; base-uri 'none'; form-action 'none'">
-<title>Herr Schmidt im Meeting</title>
-<link rel="stylesheet" href="meeting.css?v=0.5.0">
+<title>Herr Schmidt – Meeting</title>
+<link rel="stylesheet" href="meeting.css?v=0.6.0">
 </head>
 <body>
 <!-- Bot-Ansicht: im Recall-Browser ist diese Seite die Kamera von Herrn Schmidt -->
@@ -16,21 +16,58 @@
   <p id="botstatus"></p>
 </main>
 
-<!-- Steuerung: Dennis holt Herrn Schmidt in ein Meeting -->
+<!-- Steuerung: Meeting-Karte wie bei Frau Schmidt in Jarvis -->
 <main id="steuerung" hidden>
-  <h1>Herr Schmidt ins Meeting holen</h1>
-  <p>Frau Schmidt laden Sie wie gewohnt über Jarvis ein. Herr Schmidt kommt getrennt dazu.</p>
-  <label>Meeting-Link <input id="link" type="url" placeholder="https://teams.microsoft.com/…" autocomplete="off"></label>
-  <label>Anrede
-    <select id="anrede"><option value="sie">Sie</option><option value="du">Du</option></select>
-  </label>
-  <button id="einladen" type="button">Herrn Schmidt einladen</button>
-  <button id="verlassen" type="button" hidden>Herrn Schmidt rausholen</button>
+  <header class="kopf">
+    <video src="avatar/idle.mp4" playsinline autoplay muted loop aria-hidden="true"></video>
+    <div>
+      <h1>Herr Schmidt</h1>
+      <p>Meeting · getrennt von Frau Schmidt (Jarvis)</p>
+    </div>
+  </header>
+
+  <section class="karte" id="karteNeu">
+    <div class="schritt">
+      <div class="schrittkopf"><span class="nr">1</span> Meeting-Link</div>
+      <div class="zeile">
+        <textarea id="link" rows="2" placeholder="Link oder ganze Einladung einfügen" autocomplete="off" spellcheck="false"></textarea>
+        <button id="linkEinfuegen" type="button" class="neben">Einfügen</button>
+      </div>
+      <p id="plattform" class="hinweis"></p>
+    </div>
+
+    <div class="schritt">
+      <div class="schrittkopf"><span class="nr">2</span> Briefing <small>(freiwillig)</small></div>
+      <div class="zeile">
+        <textarea id="briefing" rows="5" maxlength="1500" placeholder="Worum geht es, wer ist dabei, was soll Herr Schmidt wissen? Wird nie vorgelesen."></textarea>
+        <button id="briefingEinfuegen" type="button" class="neben">Einfügen</button>
+      </div>
+      <p class="hinweis"><span id="zeichen">0</span> / 1500 Zeichen · nur für dieses Meeting, wird beim Rausholen gelöscht</p>
+    </div>
+
+    <div class="schritt">
+      <div class="schrittkopf"><span class="nr">3</span> Einstellungen</div>
+      <div class="schalter" role="group" aria-label="Anrede">
+        <button type="button" data-anrede="sie" class="an">Sie</button>
+        <button type="button" data-anrede="du">Du</button>
+      </div>
+      <label class="haken"><input type="checkbox" id="ohneAvatar"> Ohne Avatar (Standbild + Stimme, keine Anam-Minuten)</label>
+    </div>
+
+    <button id="einladen" type="button" class="haupt" disabled>Herrn Schmidt einladen</button>
+  </section>
+
+  <section class="karte" id="karteLaeuft" hidden>
+    <div class="schrittkopf">Im Meeting</div>
+    <p class="status"><span id="punkt" class="punkt"></span><span id="botStatus">…</span></p>
+    <p class="hinweis" id="botInfo"></p>
+    <button id="verlassen" type="button" class="gefahr">Herrn Schmidt rausholen</button>
+  </section>
+
   <p id="status" role="status"></p>
-  <p class="klein">Herr Schmidt hört alles im Meeting mit (Spracherkennung bei Azure) und antwortet nur, wenn
-    jemand „Herr Schmidt“ sagt. Es wird nichts aufgezeichnet oder gespeichert. Sagen Sie den anderen
-    Teilnehmern vorher, dass eine KI dabei ist.</p>
+  <p class="klein">Herr Schmidt hört alles im Meeting mit (Spracherkennung bei Azure, Antworten über Gemini) und spricht nur,
+    wenn jemand „Herr Schmidt“ sagt. Es wird nichts aufgezeichnet. Sagen Sie den anderen Teilnehmern vorher, dass eine KI dabei ist.</p>
 </main>
-<script type="module" src="meeting.js?v=0.5.0"></script>
+<script type="module" src="meeting.js?v=0.6.0"></script>
 </body>
 </html>
