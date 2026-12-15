@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self' blob:; connect-src 'self' https://dennis-beichert--schmidt-light-meeting-web.us-east.modal.run wss://dennis-beichert--schmidt-light-meeting-web.us-east.modal.run https://*.anam.ai wss://*.anam.ai; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; style-src 'self'; base-uri 'none'; form-action 'none'">
-<title>Herr Schmidt – Meeting</title>
-<link rel="stylesheet" href="meeting.css?v=0.6.0">
+<title>Herr Schmidt</title>
+<link rel="stylesheet" href="meeting.css?v=0.7.0">
 </head>
 <body>
 <!-- Bot-Ansicht: im Recall-Browser ist diese Seite die Kamera von Herrn Schmidt -->
@@ -22,9 +22,21 @@
     <video src="avatar/idle.mp4" playsinline autoplay muted loop aria-hidden="true"></video>
     <div>
       <h1>Herr Schmidt</h1>
-      <p>Meeting · getrennt von Frau Schmidt (Jarvis)</p>
+      <p>Gespräch & Meeting · getrennt von Frau Schmidt (Jarvis)</p>
     </div>
   </header>
+
+  <section class="karte" id="karteGespraech">
+    <div class="buehne">
+      <video src="avatar/idle.mp4" playsinline autoplay muted loop aria-hidden="true"></video>
+      <video id="gGesicht" playsinline autoplay></video>
+    </div>
+    <button id="sprechen" type="button" class="haupt">Mit Herrn Schmidt sprechen</button>
+    <p id="gStatus" class="hinweis" role="status"></p>
+    <div id="verlaufG" class="verlauf" aria-live="polite"></div>
+  </section>
+
+  <h2 class="zwischen">Herrn Schmidt in ein Meeting schicken</h2>
 
   <section class="karte" id="karteNeu">
     <div class="schritt">
@@ -51,7 +63,7 @@
         <button type="button" data-anrede="sie" class="an">Sie</button>
         <button type="button" data-anrede="du">Du</button>
       </div>
-      <label class="haken"><input type="checkbox" id="ohneAvatar"> Ohne Avatar (Standbild + Stimme, keine Anam-Minuten)</label>
+      <label class="haken"><input type="checkbox" id="ohneAvatar"> Ohne Avatar (Standbild + Stimme, keine Anam-Minuten) – gilt auch fürs Gespräch oben</label>
     </div>
 
     <button id="einladen" type="button" class="haupt" disabled>Herrn Schmidt einladen</button>
@@ -65,9 +77,9 @@
   </section>
 
   <p id="status" role="status"></p>
-  <p class="klein">Herr Schmidt hört alles im Meeting mit (Spracherkennung bei Azure, Antworten über Gemini) und spricht nur,
+  <p class="klein">Im Gespräch oben hört Herr Schmidt über Ihr Mikrofon zu und antwortet auf alles. Im Meeting hört er alles mit (Spracherkennung bei Azure, Antworten über Gemini) und spricht nur,
     wenn jemand „Herr Schmidt“ sagt. Es wird nichts aufgezeichnet. Sagen Sie den anderen Teilnehmern vorher, dass eine KI dabei ist.</p>
 </main>
-<script type="module" src="meeting.js?v=0.6.0"></script>
+<script type="module" src="meeting.js?v=0.7.0"></script>
 </body>
 </html>

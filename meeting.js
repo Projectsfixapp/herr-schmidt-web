@@ -1,9 +1,10 @@
 // Herr Schmidt LIGHT im Meeting (Weg A). Zwei Ansichten:
 //  #m=<schein>  -> laeuft im Recall-Bot-Browser: Meeting-Ton -> Dienst (WebSocket), Antwort-PCM -> Anam.
-//  sonst        -> Steuerung fuer Dennis: Bot einladen / rausholen (persoenlicher Zugang wie in der App).
+//  sonst        -> Steuerung fuer Dennis: oben direkt mit Herrn Schmidt sprechen, darunter
+//                  Bot einladen / rausholen (persoenlicher Zugang wie in der App).
 // Alle Schluessel bleiben im Modal-Dienst cloud/schmidt_meeting.py. Diese Seite haelt nur Scheine.
 
-import { linkFinden } from "./meeting-link.js?v=0.6.0";
+import { linkFinden } from "./meeting-link.js?v=0.7.0";
 
 const DIENST = "https://dennis-beichert--schmidt-light-meeting-web.us-east.modal.run";
 const SDK_URL = "./vendor/anam-sdk-4.30.1.js";
@@ -20,41 +21,43 @@ if (frag.get("zugang")) {
 if (frag.get("m")) botStarten(frag.get("m"), frag.get("anrede") === "du" ? "du" : "sie", frag.get("avatar") !== "0");
 else steuerung();
 
-// --------------------------------------------------------------------- Bot-Ansicht --
-async function botStarten(schein, anrede, mitAvatar) {
-  $("bot").hidden = false;
-  const zeig = (t) => { $("botstatus").textContent = t; };
-  let strom = null, client = null, offen = false;
+// ------------------------------------------------------------- Sprechverbindung --
+// Gemeinsam fuer Bot-Ansicht (modus "meeting": Meeting-Ton, Namens-Tor) und das Direktgespraech
+// auf der Steuerseite (modus "direkt": Mikrofon von Dennis mit Echounterdrueckung, kein Namens-Tor).
+async function sprechen({ schein, anrede, mitAvatar, modus, video, zeig, melden = () => {} }) {
+  let strom = null, client = null, offen = false, aus = false, ws = null, wartezeit = 1000;
 
   async function anamAn(token) {
     try {
       const { createClient } = await import(SDK_URL);
       client = createClient(token, { disableInputAudio: true }); // Anam hoert nicht zu, nur Gesicht
-      await client.streamToVideoElement("gesicht");
+      await client.streamToVideoElement(video.id);
       strom = client.createAgentAudioInputStream({ encoding: "pcm_s16le", sampleRate: 16000, channels: 1 });
-      $("gesicht").classList.add("an");
+      video.classList.add("an");
       zeig("");
+      melden({ typ: "bereit" });
     } catch (e) {
       zeig(`Anam aus: ${e?.message || e}`);
     }
   }
 
-  // Meeting-Ton: Recall gibt den Ton der anderen Teilnehmer als Mikrofon frei.
+  const direkt = modus === "direkt";
+  // Meeting: Recall gibt den Ton der anderen als Mikrofon frei (roh). Direkt: echtes Mikrofon, Echo raus.
   const mic = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
+    audio: { echoCancellation: direkt, noiseSuppression: direkt, autoGainControl: direkt, channelCount: 1 },
   });
   const ctx = new AudioContext({ sampleRate: 16000 });
   await ctx.resume().catch(() => {});
 
-  let ws = null, wartezeit = 1000;
   function verbinden() {
     const u = new URL(DIENST.replace("https://", "wss://") + "/ws");
     u.searchParams.set("m", schein);
     u.searchParams.set("anrede", anrede);
     u.searchParams.set("avatar", mitAvatar ? "1" : "0");
+    if (direkt) u.searchParams.set("modus", "direkt");
     ws = new WebSocket(u);
     ws.binaryType = "arraybuffer";
-    ws.onopen = () => { wartezeit = 1000; zeig(""); };
+    ws.onopen = () => { wartezeit = 1000; zeig(""); if (!mitAvatar) melden({ typ: "bereit" }); };
     ws.onmessage = (ev) => {
       if (typeof ev.data !== "string") {
         if (strom) { strom.sendAudioChunk(new Uint8Array(ev.data)); offen = true; }
@@ -65,9 +68,11 @@ async function botStarten(schein, anrede, mitAvatar) {
       if (d.typ === "anam" && !client) anamAn(d.sessionToken);
       else if (d.typ === "ende" && strom && offen) { strom.endSequence(); offen = false; }
       else if (d.typ === "status") zeig(d.text);
+      melden(d);
     };
     ws.onclose = (ev) => {
-      if (ev.code === 4401) { zeig("Schein abgelaufen"); return; }
+      if (aus) return;
+      if (ev.code === 4401) { zeig("Schein abgelaufen"); melden({ typ: "zu" }); return; }
       zeig("Verbindung weg, neuer Versuch …");
       setTimeout(verbinden, wartezeit);
       wartezeit = Math.min(wartezeit * 2, 15000);
@@ -101,10 +106,29 @@ async function botStarten(schein, anrede, mitAvatar) {
     ws.send(i16.buffer);
   };
   const stumm = ctx.createGain();
-  stumm.gain.value = 0; // Meeting-Ton nicht zurueck ins Meeting spielen
+  stumm.gain.value = 0; // eigenes Mikrofon nicht wieder abspielen
   quelle.connect(proz);
   proz.connect(stumm);
   stumm.connect(ctx.destination);
+
+  return {
+    stoppen() {
+      aus = true;
+      try { ws?.close(); } catch {}
+      try { client?.stopStreaming(); } catch {}
+      mic.getTracks().forEach((t) => t.stop());
+      ctx.close().catch(() => {});
+      video.classList.remove("an");
+    },
+  };
+}
+
+// --------------------------------------------------------------------- Bot-Ansicht --
+function botStarten(schein, anrede, mitAvatar) {
+  $("bot").hidden = false;
+  const zeig = (t) => { $("botstatus").textContent = t; };
+  sprechen({ schein, anrede, mitAvatar, modus: "meeting", video: $("gesicht"), zeig })
+    .catch((e) => zeig(`Start fehlgeschlagen: ${e?.message || e}`));
 }
 
 // ---------------------------------------------------------------------- Steuerung --
@@ -171,6 +195,56 @@ function steuerung() {
   anredeZeigen();
   $("ohneAvatar").checked = localStorage.getItem("hs.meetingOhneAvatar") === "1";
   $("ohneAvatar").onchange = () => localStorage.setItem("hs.meetingOhneAvatar", $("ohneAvatar").checked ? "1" : "0");
+
+  // Direktgespraech oben auf der Seite (wie Frau Schmidt in Jarvis)
+  let sitzung = null, ruheUhr = null;
+  const RUHE_MS = 5 * 60 * 1000; // ohne Wortwechsel nach 5 Min. beenden (Anam-Minuten)
+  const gzeig = (t) => { $("gStatus").textContent = t; };
+  function zeile(wer, text) {
+    const p = document.createElement("p");
+    p.className = wer;
+    p.textContent = text;
+    $("verlaufG").append(p);
+    while ($("verlaufG").children.length > 12) $("verlaufG").firstElementChild.remove();
+    $("verlaufG").scrollTop = $("verlaufG").scrollHeight;
+  }
+  function ruheNeu() { clearTimeout(ruheUhr); ruheUhr = setTimeout(() => gespraechAus("Nach 5 Minuten Ruhe beendet."), RUHE_MS); }
+  function gespraechAus(grund = "") {
+    clearTimeout(ruheUhr);
+    sitzung?.stoppen();
+    sitzung = null;
+    $("sprechen").textContent = "Mit Herrn Schmidt sprechen";
+    $("sprechen").classList.remove("gefahr");
+    $("sprechen").classList.add("haupt");
+    $("sprechen").disabled = false;
+    gzeig(grund);
+  }
+  $("sprechen").onclick = async () => {
+    if (sitzung) return gespraechAus("Gespräch beendet.");
+    $("sprechen").disabled = true;
+    gzeig("Verbinde …");
+    try {
+      const { schein } = await post("/gespraech", {});
+      const mitAvatar = !$("ohneAvatar").checked;
+      sitzung = await sprechen({
+        schein, anrede, mitAvatar, modus: "direkt", video: $("gGesicht"), zeig: gzeig,
+        melden: (d) => {
+          if (d.typ === "bereit") gzeig("Ich höre zu – sprechen Sie einfach los.");
+          else if (d.typ === "gehoert") { zeile("du", d.text); gzeig("Denkt nach …"); ruheNeu(); }
+          else if (d.typ === "antwort") { zeile("er", d.text); gzeig("Spricht …"); ruheNeu(); }
+          else if (d.typ === "ende") gzeig("Ich höre zu.");
+          else if (d.typ === "zu") gespraechAus("Verbindung beendet.");
+        },
+      });
+      $("sprechen").textContent = "Gespräch beenden";
+      $("sprechen").classList.remove("haupt");
+      $("sprechen").classList.add("gefahr");
+      $("sprechen").disabled = false;
+      ruheNeu();
+    } catch (e) {
+      gespraechAus(e?.name === "NotAllowedError" ? "Mikrofon nicht erlaubt." : `Fehler: ${e?.message || e}`);
+    }
+  };
 
   // Laufendes Meeting
   function laufend(an) {
