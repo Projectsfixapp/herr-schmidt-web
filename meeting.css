@@ -60,3 +60,5 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .verlauf .du { background: #1d2b45; margin-left: 2.5rem; }
 .verlauf .er { background: #1e232a; margin-right: 2.5rem; }
 .zwischen { font-size: 1rem; margin: 1.4rem 0 .6rem; color: #c4c8cd; }
+.pegelrahmen { height: 4px; background: #262b33; border-radius: 2px; overflow: hidden; margin-top: .6rem; }
+#pegel { height: 100%; background: #34c76f; transform: scaleX(0); transform-origin: left; transition: transform .12s; }

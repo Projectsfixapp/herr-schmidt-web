@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self' blob:; connect-src 'self' https://dennis-beichert--schmidt-light-meeting-web.us-east.modal.run wss://dennis-beichert--schmidt-light-meeting-web.us-east.modal.run https://*.anam.ai wss://*.anam.ai; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; style-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Herr Schmidt</title>
-<link rel="stylesheet" href="meeting.css?v=0.7.0">
+<link rel="stylesheet" href="meeting.css?v=0.7.1">
 </head>
 <body>
 <!-- Bot-Ansicht: im Recall-Browser ist diese Seite die Kamera von Herrn Schmidt -->
@@ -32,6 +32,7 @@
       <video id="gGesicht" playsinline autoplay></video>
     </div>
     <button id="sprechen" type="button" class="haupt">Mit Herrn Schmidt sprechen</button>
+    <div class="pegelrahmen" aria-hidden="true"><div id="pegel"></div></div>
     <p id="gStatus" class="hinweis" role="status"></p>
     <div id="verlaufG" class="verlauf" aria-live="polite"></div>
   </section>
@@ -80,6 +81,6 @@
   <p class="klein">Im Gespräch oben hört Herr Schmidt über Ihr Mikrofon zu und antwortet auf alles. Im Meeting hört er alles mit (Spracherkennung bei Azure, Antworten über Gemini) und spricht nur,
     wenn jemand „Herr Schmidt“ sagt. Es wird nichts aufgezeichnet. Sagen Sie den anderen Teilnehmern vorher, dass eine KI dabei ist.</p>
 </main>
-<script type="module" src="meeting.js?v=0.7.0"></script>
+<script type="module" src="meeting.js?v=0.7.1"></script>
 </body>
 </html>

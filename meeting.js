@@ -4,7 +4,7 @@
 //                  Bot einladen / rausholen (persoenlicher Zugang wie in der App).
 // Alle Schluessel bleiben im Modal-Dienst cloud/schmidt_meeting.py. Diese Seite haelt nur Scheine.
 
-import { linkFinden } from "./meeting-link.js?v=0.7.0";
+import { linkFinden } from "./meeting-link.js?v=0.7.1";
 
 const DIENST = "https://dennis-beichert--schmidt-light-meeting-web.us-east.modal.run";
 const SDK_URL = "./vendor/anam-sdk-4.30.1.js";
@@ -24,7 +24,8 @@ else steuerung();
 // ------------------------------------------------------------- Sprechverbindung --
 // Gemeinsam fuer Bot-Ansicht (modus "meeting": Meeting-Ton, Namens-Tor) und das Direktgespraech
 // auf der Steuerseite (modus "direkt": Mikrofon von Dennis mit Echounterdrueckung, kein Namens-Tor).
-async function sprechen({ schein, anrede, mitAvatar, modus, video, zeig, melden = () => {} }) {
+// ctx: auf Mobilgeraeten (iOS) muss der AudioContext im Klick selbst entstehen, sonst bleibt er stumm.
+async function sprechen({ schein, anrede, mitAvatar, modus, video, zeig, melden = () => {}, ctx = null }) {
   let strom = null, client = null, offen = false, aus = false, ws = null, wartezeit = 1000;
 
   async function anamAn(token) {
@@ -34,6 +35,14 @@ async function sprechen({ schein, anrede, mitAvatar, modus, video, zeig, melden 
       await client.streamToVideoElement(video.id);
       strom = client.createAgentAudioInputStream({ encoding: "pcm_s16le", sampleRate: 16000, channels: 1 });
       video.classList.add("an");
+      video.muted = false;
+      if (video.paused) {
+        await video.play().catch(() => {
+          // iOS kann Ton blockieren: einmal Tippen gibt ihn frei.
+          zeig("Zum Hören einmal auf Herrn Schmidt tippen.");
+          video.addEventListener("click", () => { video.play().catch(() => {}); zeig(""); }, { once: true });
+        });
+      }
       zeig("");
       melden({ typ: "bereit" });
     } catch (e) {
@@ -46,8 +55,9 @@ async function sprechen({ schein, anrede, mitAvatar, modus, video, zeig, melden 
   const mic = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: direkt, noiseSuppression: direkt, autoGainControl: direkt, channelCount: 1 },
   });
-  const ctx = new AudioContext({ sampleRate: 16000 });
+  ctx = ctx || new AudioContext();
   await ctx.resume().catch(() => {});
+  const faktor = ctx.sampleRate / 16000; // Mikrofon laeuft meist mit 44,1/48 kHz, Dienst will 16 kHz
 
   function verbinden() {
     const u = new URL(DIENST.replace("https://", "wss://") + "/ws");
@@ -95,14 +105,29 @@ async function sprechen({ schein, anrede, mitAvatar, modus, video, zeig, melden 
     naechster += ab.duration;
   }
 
-  // 16 kHz Float -> Int16, ca. 256 ms je Paket an den Dienst.
+  // Float (Geraeterate) -> 16 kHz Int16 (lineare Interpolation), Pakete je ca. 85-256 ms an den Dienst.
   const quelle = ctx.createMediaStreamSource(mic);
   const proz = ctx.createScriptProcessor(4096, 1, 1);
+  let pos = 0, letzterPegel = 0;
   proz.onaudioprocess = (e) => {
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
     const f = e.inputBuffer.getChannelData(0);
-    const i16 = new Int16Array(f.length);
-    for (let i = 0; i < f.length; i++) i16[i] = Math.max(-32768, Math.min(32767, Math.round(f[i] * 32767)));
+    const jetzt = performance.now();
+    if (jetzt - letzterPegel > 150) {
+      let q = 0;
+      for (let i = 0; i < f.length; i += 4) q += f[i] * f[i];
+      melden({ typ: "pegel", wert: Math.min(1, Math.sqrt(q / (f.length / 4)) * 6) });
+      letzterPegel = jetzt;
+    }
+    if (!ws || ws.readyState !== WebSocket.OPEN) { pos = 0; return; }
+    const n = Math.ceil((f.length - pos) / faktor); // alle Stellen x = pos + k*faktor < Laenge
+    const i16 = new Int16Array(Math.max(0, n));
+    for (let k = 0; k < n; k++) {
+      const x = pos + k * faktor, i = Math.floor(x), t = x - i;
+      const v = f[i] * (1 - t) + (f[i + 1] ?? f[i]) * t;
+      i16[k] = Math.max(-32768, Math.min(32767, Math.round(v * 32767)));
+    }
+    pos = pos + n * faktor - f.length;
+    if (pos < 0) pos = 0;
     ws.send(i16.buffer);
   };
   const stumm = ctx.createGain();
@@ -213,6 +238,7 @@ function steuerung() {
     clearTimeout(ruheUhr);
     sitzung?.stoppen();
     sitzung = null;
+    $("pegel").style.transform = "scaleX(0)";
     $("sprechen").textContent = "Mit Herrn Schmidt sprechen";
     $("sprechen").classList.remove("gefahr");
     $("sprechen").classList.add("haupt");
@@ -223,13 +249,16 @@ function steuerung() {
     if (sitzung) return gespraechAus("Gespräch beendet.");
     $("sprechen").disabled = true;
     gzeig("Verbinde …");
+    const ctx = new AudioContext(); // im Klick anlegen: iOS gibt Ton nur so frei
+    ctx.resume().catch(() => {});
     try {
       const { schein } = await post("/gespraech", {});
       const mitAvatar = !$("ohneAvatar").checked;
       sitzung = await sprechen({
-        schein, anrede, mitAvatar, modus: "direkt", video: $("gGesicht"), zeig: gzeig,
+        schein, anrede, mitAvatar, modus: "direkt", video: $("gGesicht"), zeig: gzeig, ctx,
         melden: (d) => {
-          if (d.typ === "bereit") gzeig("Ich höre zu – sprechen Sie einfach los.");
+          if (d.typ === "pegel") $("pegel").style.transform = `scaleX(${d.wert.toFixed(2)})`;
+          else if (d.typ === "bereit") gzeig("Ich höre zu – sprechen Sie einfach los.");
           else if (d.typ === "gehoert") { zeile("du", d.text); gzeig("Denkt nach …"); ruheNeu(); }
           else if (d.typ === "antwort") { zeile("er", d.text); gzeig("Spricht …"); ruheNeu(); }
           else if (d.typ === "ende") gzeig("Ich höre zu.");
@@ -242,6 +271,7 @@ function steuerung() {
       $("sprechen").disabled = false;
       ruheNeu();
     } catch (e) {
+      ctx.close().catch(() => {});
       gespraechAus(e?.name === "NotAllowedError" ? "Mikrofon nicht erlaubt." : `Fehler: ${e?.message || e}`);
     }
   };
